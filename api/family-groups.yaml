@@ -1,0 +1,279 @@
+openapi: 3.0.3
+info:
+  title: Семейные группы
+  version: 1.0.0
+  description: Методы family_service для мобильного приложения "Семейный".
+servers:
+  - url: https://test-api.semeyny.ru/family
+    description: Тестовый контур
+  - url: https://api.semeyny.ru/family
+    description: Боевой контур
+security:
+  - bearerAuth: []
+tags:
+  - name: Участники семейной группы
+    description: Методы, которые вызывает мобильное приложение "Семейный", для управления участниками группы.
+  - name: Семейная группа
+    description: Методы, которые вызывает мобильное приложение "Семейный", для работы с семейной группой.
+paths:
+  /v1/members:
+    get:
+      tags:
+        - Участники семейной группы
+      summary: Получить список текущих участников группы
+      description: |
+        Возвращает действующих участников семейной группы, включая владельца.
+        Метод доступен только владельцу группы. Владельца сервис определяет по токену.
+      operationId: getGroupMembers
+      responses:
+        '200':
+          description: Список текущих участников. Если участников нет, members - пустой массив
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MembersList'
+              example:
+                ownerFirstName: Олег
+                members:
+                  - memberId: 67
+                    firstName: Анна
+                    limitAssigned: true
+                    limitAmount: 5700
+                  - memberId: 68
+                    firstName: Иван
+                    limitAssigned: false
+                    limitAmount: 0
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: У пользователя нет роли владельца
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: FORBIDDEN
+                message: Требуется роль владельца
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags:
+        - Участники семейной группы
+      summary: Принять приглашение в семейную группу
+      description: |
+        Клиент принимает приглашение по ссылке и становится участником группы.
+        Клиента сервис определяет по токену, группу - по коду приглашения.
+        Принять приглашение может только клиент, который не состоит
+        в семейной группе ни владельцем, ни участником.
+      operationId: acceptInvitation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcceptInvitation'
+            example:
+              invitationToken: 7ddasf73bhwdhaq92bsaHSs31
+      responses:
+        '201':
+          description: Клиент добавлен в группу участником, приглашение отмечено как принятое
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberCreated'
+              example:
+                memberId: 68
+                familyGroupId: 12
+                role: участник
+                limitAssigned: false
+                limitAmount: 0
+                enteredAt: '2026-11-29T12:00:00+03:00'
+        '400':
+          description: В теле запроса нет кода приглашения или он пустой
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: BAD_REQUEST
+                message: Не передан код приглашения
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Приглашение с таким кодом не найдено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: INVITATION_NOT_FOUND
+                message: Приглашение не найдено
+        '409':
+          description: Клиент уже состоит в семейной группе, является владельцем или участником
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: ALREADY_IN_GROUP
+                message: Клиент уже состоит в группе
+        '410':
+          description: Приглашение истекло, уже принято или отклонено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: INVITATION_INVALID
+                message: Приглашение недействительно
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/family-groups:
+    post:
+      tags:
+        - Семейная группа
+      summary: Создать семейную группу
+      description: |
+        Клиент "Семейного" создает семейную группу и становится ее владельцем.
+        Тело запроса не передается: клиента сервис определяет по токену.
+        Создать группу может только клиент, который не состоит
+        в семейной группе ни владельцем, ни участником.
+      operationId: createGroup
+      responses:
+        '201':
+          description: Группа создана
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupCreated'
+              example:
+                groupId: 12
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: Клиент уже состоит в семейной группе, является владельцем или участником
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: ALREADY_IN_GROUP
+                message: Вы уже состоите в семейной группе
+        '500':
+          $ref: '#/components/responses/InternalError'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    Unauthorized:
+      description: Токен отсутствует, поддельный или истек
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: UNAUTHORIZED
+            message: Требуется авторизация
+    InternalError:
+      description: Внутренняя ошибка сервиса
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: INTERNAL_ERROR
+            message: Операция временно недоступна, попробуйте позже
+  schemas:
+    MembersList:
+      type: object
+      required: [ownerFirstName, members]
+      properties:
+        ownerFirstName:
+          type: string
+          description: Имя владельца группы
+          example: Олег
+        members:
+          type: array
+          description: Участники группы, может быть пустым
+          items:
+            $ref: '#/components/schemas/Member'
+    Member:
+      type: object
+      required: [memberId, firstName, limitAssigned, limitAmount]
+      properties:
+        memberId:
+          type: integer
+          description: Идентификатор участника группы
+          example: 67
+        firstName:
+          type: string
+          description: Имя участника группы
+          example: Анна
+        limitAssigned:
+          type: boolean
+          description: Назначен ли лимит участнику
+          example: true
+        limitAmount:
+          type: number
+          description: Значение лимита участника, если не назначен – 0
+          example: 5700
+    AcceptInvitation:
+      type: object
+      required: [invitationToken]
+      properties:
+        invitationToken:
+          type: string
+          description: Код приглашения из ссылки
+          example: 7ddasf73bhwdhaq92bsaHSs31
+    MemberCreated:
+      type: object
+      required: [memberId, familyGroupId, role, limitAssigned, limitAmount, enteredAt]
+      properties:
+        memberId:
+          type: integer
+          description: Идентификатор участника в группе
+          example: 68
+        familyGroupId:
+          type: integer
+          description: Идентификатор семейной группы
+          example: 12
+        role:
+          type: string
+          description: Роль клиента в группе, для нового участника всегда "участник"
+          example: участник
+        limitAssigned:
+          type: boolean
+          description: Назначен ли лимит, для нового участника всегда false
+          example: false
+        limitAmount:
+          type: number
+          description: Лимит участника, для нового участника 0
+          example: 0
+        enteredAt:
+          type: string
+          format: date-time
+          description: Дата и время вступления в группу
+          example: '2026-11-29T12:00:00+03:00'
+    GroupCreated:
+      type: object
+      required: [groupId]
+      properties:
+        groupId:
+          type: integer
+          description: Идентификатор созданной группы
+          example: 12
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          description: Код ошибки
+          example: FORBIDDEN
+        message:
+          type: string
+          description: Текст ошибки
+          example: Требуется роль владельца
