@@ -42,7 +42,7 @@
 - [7. Итоги](docs/07-results.md)
 - SQL-скрипты: [создание таблиц](database/ddl/) и [примеры запросов](database/dml/)
 - [Спецификация OpenAPI](api/family-groups.yaml)
-- [Исходники схем: BPMN, draw.io, PlantUML](diagrams/)
+- [Все схемы: картинки и исходники](diagrams/)
 
 ## Ключевые схемы, технологии и инструменты
 

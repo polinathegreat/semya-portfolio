@@ -1,4 +1,5 @@
 -- «Семья»: примеры вставки данных (PostgreSQL)
+-- Основа: Script-5.sql.sql из DBeaver, перенесён на модель данных «вариант 3»:
 -- справочник roles, роль в group_members, без owner_id в family_groups
 
 INSERT INTO users (user_id, is_active, created_dt, updated_dt) 
