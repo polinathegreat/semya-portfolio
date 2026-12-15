@@ -1,0 +1,103 @@
+@startuml
+
+skin rose
+autonumber
+
+actor "Клиент" as C
+participant "Мобильное приложение" as UI
+participant "API Gateway" as GW
+participant "Сервис авторизации" as AUTH
+
+box "Семья" #AliceBlue
+participant "Сервис Семья" as SF
+database "family_db" as DB
+end box
+
+note over C, UI
+Предусловие: клиент открыл ссылку-приглашение,
+вошёл в приложение и видит экран приглашения.
+Открытие ссылки описано в отдельном ТЗ
+(GET /v1/invitations/{token})
+end note
+
+C -> UI: Нажать «Присоединиться»
+activate UI
+UI -> GW: Добавить клиента в группу\nPOST /members, в теле invitationToken,\nтокен в заголовке Authorization
+activate GW
+GW -> AUTH: Проверить токен
+activate AUTH
+
+alt Токен действителен
+    AUTH --> GW: Токен действителен,\nидентификатор клиента
+    deactivate AUTH
+    GW -> SF: Добавить клиента в группу\nPOST /members, invitationToken, X-User-Id
+    activate SF
+    SF -> DB: Найти приглашение по invitationToken
+    activate DB
+
+    alt Приглашение действует
+        DB --> SF: Статус «ожидает ответа»,\nсрок действия не прошёл
+        deactivate DB
+        SF -> DB: Проверить, состоит ли клиент\nв семейной группе (по X-User-Id),\nи посчитать действующих членов группы
+        activate DB
+
+        alt Клиент не состоит в группе
+            DB --> SF: Членство не найдено,\nколичество действующих членов группы
+            deactivate DB
+
+            alt В группе меньше 5 человек
+                SF -> DB: Одной транзакцией:\n1) добавить строку в group_members (роль «участник»)\n2) сменить статус приглашения на «принято»\n3) записать user_id клиента в приглашение
+                activate DB
+                DB --> SF: Данные сохранены
+                deactivate DB
+                SF --> GW: 201 Created\nклиент добавлен в группу
+                GW --> UI: 201 Created
+                UI --> C: Показать «Вы присоединились к группе»\nи профиль участника
+            else В группе уже 5 человек
+                autonumber 30
+                SF --> GW: 409 Conflict\nв группе нет свободных мест
+                GW --> UI: 409 Conflict
+                UI --> C: Показать сообщение «В группе уже 5 человек,\nприсоединиться нельзя»
+            end
+        else Клиент уже состоит в группе
+            autonumber 15
+            DB --> SF: Найдено действующее членство\n(владелец или участник)
+            deactivate DB
+            SF --> GW: 409 Conflict\nклиент уже состоит в группе
+            GW --> UI: 409 Conflict
+            UI --> C: Показать сообщение «Можно состоять\nтолько в одной семейной группе»
+        end
+    else Приглашение не найдено
+        activate DB
+        DB --> SF: Пустой результат
+        deactivate DB
+        SF --> GW: 404 Not Found\nприглашение не найдено
+        GW --> UI: 404 Not Found
+        UI --> C: Показать сообщение\n«Приглашение недоступно»
+    else Приглашение недействительно
+        activate DB
+        DB --> SF: Статус «истекло», «принято» или «отклонено»\nлибо срок действия (expires_dt) прошёл
+        deactivate DB
+        SF --> GW: 410 Gone\nприглашение недействительно
+        GW --> UI: 410 Gone
+        UI --> C: Показать сообщение\n«Приглашение недействительно»
+    end
+    deactivate SF
+else Токен недействителен
+    activate AUTH
+    AUTH --> GW: Токен недействителен
+    deactivate AUTH
+    GW --> UI: 401 Unauthorized
+    UI --> C: Показать экран входа
+end
+
+deactivate GW
+deactivate UI
+
+note over SF, DB
+Одновременные запросы: в группе не больше 5 человек,
+одно приглашение принимается только один раз
+(раздел «Одновременные запросы»)
+end note
+
+@enduml

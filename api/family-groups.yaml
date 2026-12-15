@@ -109,14 +109,26 @@ paths:
                 code: INVITATION_NOT_FOUND
                 message: Приглашение не найдено
         '409':
-          description: Клиент уже состоит в семейной группе, является владельцем или участником
+          description: |
+            Клиента нельзя добавить в группу:
+            - клиент уже состоит в семейной группе, является владельцем или участником;
+            - в группе уже 5 человек, включая владельца (БР-7). Так же отвечает второй
+              из одновременных запросов в группу с последним свободным местом.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example:
-                code: ALREADY_IN_GROUP
-                message: Клиент уже состоит в группе
+              examples:
+                alreadyInGroup:
+                  summary: Клиент уже состоит в группе
+                  value:
+                    code: ALREADY_IN_GROUP
+                    message: Клиент уже состоит в группе
+                groupFull:
+                  summary: В группе нет свободных мест
+                  value:
+                    code: GROUP_FULL
+                    message: В группе нет свободных мест
         '410':
           description: Приглашение истекло, уже принято или отклонено
           content:

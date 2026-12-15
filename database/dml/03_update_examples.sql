@@ -9,16 +9,21 @@ INSERT INTO invitations (id, user_id, group_id, status, type, expires_dt, token)
 VALUES (21, NULL, 6, 'ожидает ответа', 'по ссылке', now() + interval '72 hours', 'Hx7Pq2Lm9Tz4Kd1W');
 
 -- 1. Принятие приглашения по ссылке (POST /v1/members) - одной транзакцией:
---    добавить участника, сменить статус приглашения, записать user_id клиента
+--    добавить участника, сменить статус приглашения, записать user_id клиента.
+--    Даже при одновременных запросах в группе не больше 5 человек (БР-7),
+--    а одно приглашение принимается только один раз.
 BEGIN;
 
-INSERT INTO group_members (id, user_id, group_id, role_id)
-SELECT 22, 'F4R7T2Y', i.group_id, 2
-FROM invitations i
+-- 1.1. Блокируем строку группы из приглашения: другие принятия в эту группу
+--      ждут, пока транзакция не завершится, и считают участников уже после неё
+SELECT g.id
+FROM family_groups g
+JOIN invitations i ON i.group_id = g.id
 WHERE i.token = 'Hx7Pq2Lm9Tz4Kd1W'
-  AND i.status = 'ожидает ответа'
-  AND i.expires_dt > now();
+FOR UPDATE OF g;
 
+-- 1.2. Отмечаем приглашение принятым. Второй одновременный запрос с тем же
+--      кодом увидит статус «принято» и не изменит ни одной строки (410 Gone)
 UPDATE invitations
 SET status = 'принято',
     user_id = 'F4R7T2Y',
@@ -26,6 +31,18 @@ SET status = 'принято',
 WHERE token = 'Hx7Pq2Lm9Tz4Kd1W'
   AND status = 'ожидает ответа'
   AND expires_dt > now();
+
+-- 1.3. Добавляем участника, только если в группе меньше 5 действующих членов,
+--      включая владельца (БР-7). Если строка не добавилась - ROLLBACK и 409 GROUP_FULL
+INSERT INTO group_members (id, user_id, group_id, role_id)
+SELECT 22, 'F4R7T2Y', i.group_id, 2
+FROM invitations i
+WHERE i.token = 'Hx7Pq2Lm9Tz4Kd1W'
+  AND i.status = 'принято'
+  AND i.user_id = 'F4R7T2Y'
+  AND (SELECT count(*) FROM group_members gm
+        WHERE gm.group_id = i.group_id
+          AND gm.left_dt IS NULL) < 5;
 
 COMMIT;
 
